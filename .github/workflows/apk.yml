@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm install
+      - run: npx cap add android
+      - name: App icon
+        run: |
+          if [ ! -f icon.png ]; then
+            convert -size 1024x1024 gradient:'#3b1d6e-#ff7a59' \
+              -fill '#ffd166' -draw 'circle 512,540 512,330' \
+              -fill '#12355b' -draw 'rectangle 0,600 1024,1024' \
+              -fill '#ffd166' -draw 'roundrectangle 342,640 682,668 14,14' \
+              -draw 'roundrectangle 392,710 632,736 13,13' \
+              -draw 'roundrectangle 452,778 572,802 12,12' icon.png
+          fi
+          for d in android/app/src/main/res/mipmap-*dpi; do
+            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
+              size=$(identify -format '%wx%h' $d/$f.png)
+              convert icon.png -resize "$size!" $d/$f.png
+            done
+          done
+      - name: Landscape mode
+        run: sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+      - run: npx cap sync android
+      - run: chmod +x gradlew && ./gradlew assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sunset-bay-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
